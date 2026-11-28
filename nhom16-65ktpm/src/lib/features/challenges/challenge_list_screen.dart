@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
 import '../../core/services/auth_service.dart';
+import '../../core/utils/app_formatters.dart';
 import '../../data/models/challenge_model.dart';
 import '../../data/repositories/challenge_repository.dart';
 import '../../data/repositories/fund_repository.dart';
@@ -482,15 +483,18 @@ class _ChallengeFormSheetState extends State<_ChallengeFormSheet> {
   Future<void> _submit() async {
     final title = _titleCtrl.text.trim();
     final desc = _descCtrl.text.trim();
-    final rewardDigits = _rewardCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
-    final reward = double.tryParse(rewardDigits);
+    final reward = AppFormatters.parseCurrency(_rewardCtrl.text);
 
     if (title.isEmpty || desc.isEmpty) {
       setState(() => _errorText = 'Vui lòng nhập đầy đủ Tên thử thách và Mô tả.');
       return;
     }
-    if (reward == null || reward <= 0) {
-      setState(() => _errorText = 'Mức tài trợ phải là số lớn hơn 0 đ.');
+    if (reward == null || reward < 1000) {
+      setState(() => _errorText = 'Mức tài trợ vào Quỹ tối thiểu phải từ 1.000 đ trở lên.');
+      return;
+    }
+    if (reward > 50000000) {
+      setState(() => _errorText = 'Mức tài trợ tối đa không được vượt quá 50.000.000 đ.');
       return;
     }
 
@@ -596,14 +600,31 @@ class _ChallengeFormSheetState extends State<_ChallengeFormSheet> {
             TextField(
               controller: _rewardCtrl,
               keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 labelText: 'Mức tài trợ vào Quỹ (VNĐ) *',
                 hintText: 'vd: 25000',
                 suffixText: 'đ',
+                helperText: 'Tối thiểu từ 1.000 đ trở lên',
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
               ),
+            ),
+            const SizedBox(height: 8),
+            // Gợi ý chọn nhanh các mức tiền thưởng gây quỹ phổ biến
+            Wrap(
+              spacing: 8,
+              children: [10000, 20000, 50000, 100000].map((amt) {
+                final label = AppFormatters.formatCurrency(amt);
+                return ActionChip(
+                  label: Text(label, style: const TextStyle(fontSize: 11)),
+                  onPressed: () {
+                    _rewardCtrl.text = amt.toString();
+                    setState(() {});
+                  },
+                );
+              }).toList(),
             ),
             const SizedBox(height: 14),
             const Text(
