@@ -294,46 +294,93 @@ class _FundLedgerScreenState extends State<FundLedgerScreen> {
     );
   }
 
-  /// Trạng thái trống khi không có giao dịch khớp bộ lọc
+  /// Trạng thái trống sinh động khi không có giao dịch hoặc không khớp bộ lọc (Task 8)
   Widget _buildEmptyState() {
-    final hasActiveFilter = _searchController.text.isNotEmpty ||
+    final query = _searchController.text.trim();
+    final hasActiveFilter = query.isNotEmpty ||
         _selectedTypeFilter != null ||
         (_selectedCategory != null && _selectedCategory != 'Tất cả');
 
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
+            // Icon minh họa với hiệu ứng nền tròn gradient
             Container(
-              padding: const EdgeInsets.all(20),
+              width: 90,
+              height: 90,
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: hasActiveFilter
+                      ? [
+                          AppColors.warning.withValues(alpha: 0.15),
+                          AppColors.warning.withValues(alpha: 0.05),
+                        ]
+                      : [
+                          AppColors.primary.withValues(alpha: 0.18),
+                          AppColors.accent.withValues(alpha: 0.08),
+                        ],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: (hasActiveFilter ? AppColors.warning : AppColors.primary)
+                        .withValues(alpha: 0.1),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
-              child: const Icon(
-                Icons.receipt_long_rounded,
-                size: 56,
-                color: AppColors.primary,
+              child: Icon(
+                hasActiveFilter
+                    ? Icons.search_off_rounded
+                    : Icons.volunteer_activism_rounded,
+                size: 44,
+                color: hasActiveFilter ? AppColors.warning : AppColors.primary,
               ),
             ),
-            const SizedBox(height: 16),
-            const Text(
-              'Không tìm thấy giao dịch nào',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            const SizedBox(height: 20),
+            Text(
+              hasActiveFilter
+                  ? 'Không tìm thấy giao dịch phù hợp'
+                  : 'Sổ Quỹ Chưa Có Biến Động Dòng Tiền',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
               hasActiveFilter
-                  ? 'Thử thay đổi bộ lọc hoặc từ khoá tìm kiếm của bạn.'
-                  : 'Chưa có biến động dòng tiền nào được ghi nhận trong sổ quỹ.',
+                  ? (query.isNotEmpty
+                      ? 'Không có khoản thu/chi nào khớp với từ khóa "$query".'
+                      : 'Không có giao dịch nào khớp với bộ lọc danh mục đã chọn.')
+                  : 'Các khoản tiền Thu sẽ tự động ghi nhận khi Admin duyệt Minh chứng Việc tốt, hoặc bạn có thể lập phiếu giải ngân ngay bây giờ.',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.grey, fontSize: 13),
+              style: TextStyle(
+                color: isDark ? Colors.grey[400] : Colors.grey[600],
+                fontSize: 13,
+                height: 1.45,
+              ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
             if (hasActiveFilter)
               OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
                 onPressed: () {
                   _searchController.clear();
                   setState(() {
@@ -342,15 +389,27 @@ class _FundLedgerScreenState extends State<FundLedgerScreen> {
                   });
                   _applyFilters();
                 },
-                icon: const Icon(Icons.filter_alt_off_rounded),
-                label: const Text('Đặt lại bộ lọc'),
+                icon: const Icon(Icons.filter_alt_off_rounded, size: 18),
+                label: const Text('Đặt lại tất cả bộ lọc'),
               )
             else
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.accent),
-                onPressed: _openDisbursementForm,
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Lập Phiếu Chi Đầu Tiên'),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.accent,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: _openDisbursementForm,
+                    icon: const Icon(Icons.add_rounded, size: 20),
+                    label: const Text('Lập Phiếu Chi Mới'),
+                  ),
+                ],
               ),
           ],
         ),

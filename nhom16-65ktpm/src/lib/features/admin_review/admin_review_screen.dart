@@ -90,36 +90,93 @@ class _AdminReviewScreenState extends State<AdminReviewScreen> {
 
   Future<void> _reject(ProofModel proof) async {
     final reasonController = TextEditingController();
+    final sampleReasons = [
+      'Ảnh mờ/không rõ nội dung',
+      'Thiếu thời gian/giờ check-in',
+      'Không đúng quy chế thử thách',
+    ];
+
     final reason = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Từ chối minh chứng'),
-        content: TextField(
-          controller: reasonController,
-          decoration: const InputDecoration(
-            labelText: 'Lý do từ chối (bắt buộc)',
-            hintText: 'vd: Ảnh mờ, không đọc được giờ',
-          ),
-          maxLines: 3,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, reasonController.text.trim()),
-            child: const Text('Xác nhận từ chối'),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final trimmed = reasonController.text.trim();
+          final isValid = trimmed.length >= 5;
+
+          return AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.cancel_outlined, color: Colors.redAccent, size: 22),
+                SizedBox(width: 8),
+                Text('Từ chối minh chứng'),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Sinh viên: ${proof.memberName} • ${proof.challengeTitle}',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: reasonController,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: InputDecoration(
+                      labelText: 'Lý do từ chối (tối thiểu 5 ký tự) *',
+                      hintText: 'vd: Ảnh mờ, không đọc được giờ check-in...',
+                      errorText: trimmed.isNotEmpty && trimmed.length < 5
+                          ? 'Vui lòng nhập lý do rõ ràng hơn (>= 5 ký tự)'
+                          : null,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    maxLines: 3,
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Lý do gợi ý nhanh:',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: sampleReasons.map((sample) {
+                      return ActionChip(
+                        label: Text(sample, style: const TextStyle(fontSize: 11)),
+                        onPressed: () {
+                          reasonController.text = sample;
+                          setDialogState(() {});
+                        },
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Hủy'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+                onPressed: isValid
+                    ? () => Navigator.pop(ctx, trimmed)
+                    : null,
+                child: const Text('Xác nhận từ chối'),
+              ),
+            ],
+          );
+        },
       ),
     );
     reasonController.dispose();
     if (reason == null || reason.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Cần nhập lý do mới từ chối được.')),
-      );
       return;
     }
     if (_processingIds.contains(proof.id)) return;
