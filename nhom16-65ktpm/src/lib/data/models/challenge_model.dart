@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:intl/intl.dart';
+import '../../core/utils/app_formatters.dart';
 
 /// Model cho bảng `challenges`
 class ChallengeModel {
@@ -29,10 +29,7 @@ class ChallengeModel {
   }
 
   /// Định dạng số tiền thưởng dạng VND (vd: 20.000 đ)
-  String get formattedRewardAmount {
-    final formatter = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
-    return formatter.format(rewardAmount);
-  }
+  String get formattedRewardAmount => AppFormatters.formatCurrency(rewardAmount);
 
   /// Chuyển đối tượng thành Map để lưu vào SQLite
   Map<String, dynamic> toMap() {

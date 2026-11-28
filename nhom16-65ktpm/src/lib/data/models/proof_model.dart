@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:intl/intl.dart';
+import '../../core/utils/app_formatters.dart';
 
 enum ProofStatus {
   pending,
@@ -52,15 +52,11 @@ class ProofModel {
     }
   }
 
-  String get formattedRewardAmount {
-    final formatter = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
-    return formatter.format(rewardAmount);
-  }
+  String get formattedRewardAmount =>
+      AppFormatters.formatCurrency(rewardAmount);
 
-  String get formattedSubmittedAt {
-    final formatter = DateFormat('HH:mm - dd/MM/yyyy');
-    return formatter.format(submittedAt);
-  }
+  String get formattedSubmittedAt =>
+      AppFormatters.formatDateTime(submittedAt);
 
   /// Chuyển đối tượng thành Map để lưu vào SQLite
   Map<String, dynamic> toMap() {
