@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/constants/app_colors.dart';
@@ -6,7 +7,8 @@ import '../../core/services/auth_service.dart';
 
 /// Màn hình Cài đặt của Thống kê (Giai đoạn 4 - C7).
 /// Mở từ nút bánh răng trên AppBar của AnalyticsScreen.
-/// Đổi mục tiêu quỹ + Đổi mật khẩu SQLite + Giới thiệu nhóm.
+/// Đổi mục tiêu quỹ + Đổi mật khẩu SQLite + Giới thiệu nhóm
+/// (thành viên kèm MSSV) + Thông tin học phần & repo GitHub.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.currentGoal});
 
@@ -88,9 +90,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       hintText: 'Tối thiểu 6 ký tự',
                       prefixIcon: const Icon(Icons.password_rounded),
                       suffixIcon: IconButton(
-                        icon: Icon(obscureNew
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined),
+                        icon: Icon(
+                          obscureNew
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                        ),
                         onPressed: () =>
                             setDialogState(() => obscureNew = !obscureNew),
                       ),
@@ -103,13 +107,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     obscureText: obscureConfirm,
                     decoration: InputDecoration(
                       labelText: 'Xác nhận mật khẩu mới',
-                      prefixIcon: const Icon(Icons.check_circle_outline_rounded),
+                      prefixIcon: const Icon(
+                        Icons.check_circle_outline_rounded,
+                      ),
                       suffixIcon: IconButton(
-                        icon: Icon(obscureConfirm
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined),
+                        icon: Icon(
+                          obscureConfirm
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                        ),
                         onPressed: () => setDialogState(
-                            () => obscureConfirm = !obscureConfirm),
+                          () => obscureConfirm = !obscureConfirm,
+                        ),
                       ),
                       border: const OutlineInputBorder(),
                     ),
@@ -135,18 +144,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   final confirmPass = confirmPassController.text.trim();
 
                   if (newPass.length < 6) {
-                    setDialogState(() =>
-                        errorText = 'Mật khẩu phải có tối thiểu 6 ký tự.');
+                    setDialogState(
+                      () => errorText = 'Mật khẩu phải có tối thiểu 6 ký tự.',
+                    );
                     return;
                   }
                   if (newPass != confirmPass) {
-                    setDialogState(() =>
-                        errorText = 'Mật khẩu xác nhận không trùng khớp.');
+                    setDialogState(
+                      () => errorText = 'Mật khẩu xác nhận không trùng khớp.',
+                    );
                     return;
                   }
 
-                  final success =
-                      await AuthService.instance.changePassword(newPass);
+                  final success = await AuthService.instance.changePassword(
+                    newPass,
+                  );
                   if (!mounted) return;
 
                   if (dialogCtx.mounted) {
@@ -163,7 +175,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   } else {
                     ScaffoldMessenger.of(this.context).showSnackBar(
                       const SnackBar(
-                        content: Text('Không thể đổi mật khẩu. Vui lòng thử lại!'),
+                        content: Text(
+                          'Không thể đổi mật khẩu. Vui lòng thử lại!',
+                        ),
                         backgroundColor: Colors.red,
                       ),
                     );
@@ -181,7 +195,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     confirmPassController.dispose();
   }
 
-  Widget _memberTile(String initials, String name, String role) {
+  Widget _memberTile(String initials, String name, String role, String mssv) {
     final colors = Theme.of(context).colorScheme;
     return ListTile(
       leading: CircleAvatar(
@@ -190,7 +204,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Text(initials),
       ),
       title: Text(name),
-      subtitle: Text(role),
+      subtitle: Text('$role\nMSSV: $mssv'),
     );
   }
 
@@ -242,8 +256,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Row(
                     children: [
                       CircleAvatar(
-                        backgroundColor:
-                            AppColors.primary.withValues(alpha: 0.15),
+                        backgroundColor: AppColors.primary.withValues(
+                          alpha: 0.15,
+                        ),
                         foregroundColor: AppColors.primary,
                         child: const Icon(Icons.person_rounded),
                       ),
@@ -262,14 +277,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Text(
                               currentUser?.email ?? 'Chưa đăng nhập',
                               style: const TextStyle(
-                                  fontSize: 13, color: Colors.grey),
+                                fontSize: 13,
+                                color: Colors.grey,
+                              ),
                             ),
                           ],
                         ),
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: (isAdmin ? AppColors.primary : Colors.grey)
                               .withValues(alpha: 0.15),
@@ -291,11 +310,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const Divider(height: 24),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.lock_reset_rounded,
-                        color: AppColors.primary),
+                    leading: const Icon(
+                      Icons.lock_reset_rounded,
+                      color: AppColors.primary,
+                    ),
                     title: const Text('Đổi mật khẩu tài khoản'),
                     subtitle: const Text(
-                        'Cập nhật mật khẩu mới lưu vào CSDL SQLite'),
+                      'Cập nhật mật khẩu mới lưu vào CSDL SQLite',
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: _showChangePasswordDialog,
                   ),
@@ -367,10 +389,78 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
-                _memberTile('H', 'Nguyễn Văn Huỳnh', 'Trưởng nhóm'),
-                _memberTile('TT', 'Trần Anh Tuấn', 'Thống kê & Kiểm duyệt'),
-                _memberTile('K', 'Nguyễn Trung Kiên', 'Nộp minh chứng & OCR'),
-                _memberTile('LT', 'Lê Anh Tuấn', 'Sổ Quỹ & Cơ sở dữ liệu'),
+                _memberTile(
+                  'H',
+                  'Nguyễn Văn Huỳnh',
+                  'Trưởng nhóm',
+                  '2351170599',
+                ),
+                _memberTile(
+                  'TT',
+                  'Trần Anh Tuấn',
+                  'Thống kê & Kiểm duyệt',
+                  '2351170629',
+                ),
+                _memberTile(
+                  'K',
+                  'Nguyễn Trung Kiên',
+                  'Nộp minh chứng & OCR',
+                  '2251172394',
+                ),
+                _memberTile(
+                  'LT',
+                  'Lê Anh Tuấn',
+                  'Sổ Quỹ & Cơ sở dữ liệu',
+                  '2151060296',
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
+                  child: Text(
+                    'Thông tin học phần',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const ListTile(
+                  leading: Icon(Icons.school_outlined),
+                  title: Text('Học phần'),
+                  subtitle: Text('Phát triển ứng dụng di động'),
+                ),
+                const ListTile(
+                  leading: Icon(Icons.groups_outlined),
+                  title: Text('Nhóm thực hiện'),
+                  subtitle: Text('Nhóm 16 · Lớp 65KTPM'),
+                ),
+                const ListTile(
+                  leading: Icon(Icons.person_outline),
+                  title: Text('Giảng viên hướng dẫn'),
+                  subtitle: Text('TS. Đỗ Oanh Cường'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.code_outlined),
+                  title: const Text('Mã nguồn GitHub'),
+                  subtitle: const Text('github.com/hhuynh2005/project-ptuddd'),
+                  trailing: const Icon(Icons.copy_outlined, size: 18),
+                  onTap: () async {
+                    await Clipboard.setData(
+                      const ClipboardData(
+                        text: 'https://github.com/hhuynh2005/project-ptuddd',
+                      ),
+                    );
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Đã sao chép link repo.')),
+                    );
+                  },
+                ),
                 const SizedBox(height: 8),
               ],
             ),
