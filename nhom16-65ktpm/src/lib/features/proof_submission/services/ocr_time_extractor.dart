@@ -1,4 +1,6 @@
-/// Kết quả trích xuất thời gian (giờ đồng hồ & ngày tháng) từ văn bản OCR (Sprint 3 - Giai đoạn 2).
+import 'ocr_text_normalizer.dart';
+
+/// Kết quả trích xuất thời gian (giờ đồng hồ & ngày tháng) từ văn bản OCR (Sprint 3 - Sprint 4).
 class ExtractedTimeInfo {
   const ExtractedTimeInfo({
     this.formattedTime24h,
@@ -30,12 +32,14 @@ class ExtractedTimeInfo {
   bool get hasTime => formattedTime24h != null;
 }
 
-/// Bộ trích xuất giờ đồng hồ và ngày tháng đa định dạng từ văn bản AI OCR (Sprint 3 - Giai đoạn 2).
-/// Hỗ trợ các định dạng thực tế trên đồng hồ điện tử, điện thoại và bài làm:
-/// - '05:42', '5:42 AM', '07:15 PM', '5h18', '05H30', '05.45'
-/// - Ngày tháng: '23/11/2026', '23-11-2026', '23.11.2026'
+/// Bộ trích xuất giờ đồng hồ và ngày tháng đa định dạng từ văn bản AI OCR (Sprint 3 - Sprint 4).
+/// Tích hợp OcrTextNormalizer để khử nhiễu ký tự đồng hồ LED 7 thanh ('O5;3O' -> '05:30').
 class OcrTimeExtractor {
-  const OcrTimeExtractor();
+  const OcrTimeExtractor({
+    this.textNormalizer = const OcrTextNormalizer(),
+  });
+
+  final OcrTextNormalizer textNormalizer;
 
   /// Mẫu nhận diện giờ kèm AM/PM hoặc định dạng 24h (: hoặc h/H).
   static final RegExp _timeWithMeridiemPattern = RegExp(
@@ -54,7 +58,7 @@ class OcrTimeExtractor {
     int earlyDeadlineHour = 6,
     int earlyDeadlineMinute = 0,
   }) {
-    final normalized = rawText.trim();
+    final normalized = textNormalizer.normalizeTimeTokens(rawText);
     if (normalized.isEmpty) {
       return const ExtractedTimeInfo();
     }
