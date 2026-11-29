@@ -1,4 +1,6 @@
-/// Kết quả phân tích nội dung chữ trên bài làm / ảnh check-in theo loại thử thách (Sprint 3 - Giai đoạn 3).
+import 'ocr_text_normalizer.dart';
+
+/// Kết quả phân tích nội dung chữ trên bài làm / ảnh check-in theo loại thử thách (Sprint 3 - Sprint 4).
 class HomeworkMatchResult {
   const HomeworkMatchResult({
     this.suggestedChallengeId,
@@ -30,7 +32,11 @@ class HomeworkMatchResult {
 
 /// Thuật toán nhận diện chữ trên bài làm và chấm điểm mức độ khớp với thử thách (Sprint 3 - Giai đoạn 3).
 class OcrHomeworkMatcher {
-  const OcrHomeworkMatcher();
+  const OcrHomeworkMatcher({
+    this.textNormalizer = const OcrTextNormalizer(),
+  });
+
+  final OcrTextNormalizer textNormalizer;
 
   static const Map<String, String> _challengeCategories = {
     'ch_01': 'Kỷ luật',
@@ -107,7 +113,7 @@ class OcrHomeworkMatcher {
     String rawText, {
     String? targetChallengeId,
   }) {
-    final normalized = rawText.trim();
+    final normalized = textNormalizer.normalizeForMatching(rawText);
     if (normalized.isEmpty) {
       return const HomeworkMatchResult();
     }

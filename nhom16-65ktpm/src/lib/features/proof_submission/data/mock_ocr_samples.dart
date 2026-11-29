@@ -1,5 +1,6 @@
-// Dữ liệu mẫu phục vụ kiểm thử tích hợp OCR trong Sprint 1 - Sprint 3.
-// Mô phỏng kết quả văn bản xuất hiện trên ảnh check-in đồng hồ và bài làm thực tế.
+// Dữ liệu mẫu phục vụ kiểm thử tích hợp OCR trong Sprint 1 - Sprint 4.
+// Mô phỏng kết quả văn bản xuất hiện trên ảnh check-in đồng hồ, bài làm thực tế,
+// cũng như các kịch bản ảnh bị lóa LED, mờ nhòe hoặc không có chữ (Sprint 4).
 
 class MockOcrSample {
   const MockOcrSample({
@@ -47,6 +48,17 @@ const List<MockOcrSample> mockOcrSamples = [
     isValidSample: true,
   ),
   MockOcrSample(
+    id: 'sample_led_glare',
+    challengeId: 'ch_01',
+    challengeTitle: 'Dậy sớm học bài trước 06:00',
+    category: 'Kỷ luật',
+    sampleText:
+        '~^*|_\nO5;3O AM - 29.11.2026\nBàn học buổi sáng || Ôn tập Flutter & Dart',
+    description: 'Đồng hồ LED hơi lóa ký tự O5;3O (AI tự khử nhiễu -> 05:30)',
+    expectedTime: '05:30',
+    isValidSample: true,
+  ),
+  MockOcrSample(
     id: 'sample_early_late',
     challengeId: 'ch_01',
     challengeTitle: 'Dậy sớm học bài trước 06:00',
@@ -89,5 +101,25 @@ const List<MockOcrSample> mockOcrSamples = [
     description: 'Màn hình ứng dụng Strava hoàn thành chạy bộ 3.45 km',
     expectedTime: '06:15',
     isValidSample: true,
+  ),
+  MockOcrSample(
+    id: 'sample_blurry_noise',
+    challengeId: 'ch_01',
+    challengeTitle: 'Dậy sớm học bài trước 06:00',
+    category: 'Kỷ luật',
+    sampleText: '~#* .. ,, |^ _\n@@ %% ?? 1 ~ *',
+    description: 'Ảnh chụp bị mờ nhòe / rung tay (chỉ có ký tự nhiễu)',
+    expectedTime: null,
+    isValidSample: false,
+  ),
+  MockOcrSample(
+    id: 'sample_empty_no_text',
+    challengeId: 'ch_01',
+    challengeTitle: 'Dậy sớm học bài trước 06:00',
+    category: 'Kỷ luật',
+    sampleText: '',
+    description: 'Ảnh chụp thiếu sáng / không có chữ nào trên ảnh',
+    expectedTime: null,
+    isValidSample: false,
   ),
 ];
