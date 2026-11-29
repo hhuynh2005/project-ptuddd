@@ -113,14 +113,12 @@ class _ChallengeListScreenState extends State<ChallengeListScreen> {
       final titleLower = c.title.toLowerCase();
       final descLower = c.description.toLowerCase();
       final catLower = c.category.toLowerCase();
-      final targetLower = c.target.toLowerCase();
 
       // Tất cả từ khóa tách biệt đều được khớp linh hoạt
       return keywords.every((kw) =>
           titleLower.contains(kw) ||
           descLower.contains(kw) ||
-          catLower.contains(kw) ||
-          targetLower.contains(kw));
+          catLower.contains(kw));
     }).toList();
   }
 

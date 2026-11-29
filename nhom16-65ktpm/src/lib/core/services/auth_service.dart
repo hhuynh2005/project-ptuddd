@@ -14,6 +14,9 @@ class AuthService extends ChangeNotifier {
   bool get isLoggedIn => _currentUser != null;
   bool get isAdmin => _currentUser?.isAdmin ?? false;
 
+  /// Bộ nhớ tạm lưu mật khẩu đã đổi (dành cho bộ nhớ đệm và môi trường fallback test)
+  final Map<String, String> _overriddenPasswords = {};
+
   /// Danh sách 4 tài khoản của 4 thành viên nhóm (Seed Demo Accounts)
   static const List<UserModel> demoAccounts = [
     UserModel(
@@ -68,6 +71,25 @@ class AuthService extends ChangeNotifier {
     }
 
     // 2. Fallback an toàn cho môi trường Unit Test hoặc khi SQLite chưa khởi tạo
+    final customPass = _overriddenPasswords[cleanInput];
+    if (customPass != null) {
+      if (customPass == cleanPassword) {
+        UserModel? matched;
+        for (final acc in demoAccounts) {
+          if (acc.email.toLowerCase() == cleanInput ||
+              acc.studentId == cleanInput ||
+              acc.id == cleanInput) {
+            matched = acc.copyWith(password: cleanPassword);
+            break;
+          }
+        }
+        _currentUser = matched ?? _currentUser?.copyWith(password: cleanPassword);
+        notifyListeners();
+        return true;
+      }
+      return false;
+    }
+
     for (final acc in demoAccounts) {
       if ((acc.email.toLowerCase() == cleanInput ||
               acc.studentId == cleanInput ||
@@ -86,6 +108,10 @@ class AuthService extends ChangeNotifier {
     if (_currentUser == null) return false;
     final cleanPass = newPassword.trim();
     if (cleanPass.isEmpty) return false;
+
+    _overriddenPasswords[_currentUser!.id] = cleanPass;
+    _overriddenPasswords[_currentUser!.email.toLowerCase()] = cleanPass;
+    _overriddenPasswords[_currentUser!.studentId] = cleanPass;
 
     try {
       final rows = await DatabaseHelper.instance.updateUserPassword(_currentUser!.id, cleanPass);
@@ -112,6 +138,13 @@ class AuthService extends ChangeNotifier {
   /// Đăng xuất phiên làm việc
   void logout() {
     _currentUser = null;
+    notifyListeners();
+  }
+
+  /// Khôi phục trạng thái ban đầu cho môi trường kiểm thử
+  void resetForTesting() {
+    _currentUser = null;
+    _overriddenPasswords.clear();
     notifyListeners();
   }
 }

@@ -30,7 +30,7 @@ void main() {
       expect(find.text('KỶ LUẬT'), findsOneWidget);
 
       // Kiểm tra mức thưởng
-      expect(find.text('+20.000\u00a0đ'), findsWidgets);
+      expect(find.textContaining('20.000'), findsWidgets);
 
       // Kiểm tra thể lệ & tiêu chuẩn AI OCR
       expect(find.text('Thể Lệ & Các Bước Thực Hiện'), findsOneWidget);

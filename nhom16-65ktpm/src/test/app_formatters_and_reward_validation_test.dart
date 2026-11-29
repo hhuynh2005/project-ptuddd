@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nhom16_ptuddd/core/utils/app_formatters.dart';
-import 'package:nhom16_ptuddd/data/models/challenge_model.dart';
-import 'package:nhom16_ptuddd/data/models/fund_transaction_model.dart';
-import 'package:nhom16_ptuddd/data/models/proof_model.dart';
+import 'package:gooddeeds_fund/core/utils/app_formatters.dart';
+import 'package:gooddeeds_fund/data/models/challenge_model.dart';
+import 'package:gooddeeds_fund/data/models/fund_transaction_model.dart';
+import 'package:gooddeeds_fund/data/models/proof_model.dart';
 
 void main() {
   group('Task 7: AppFormatters Unit Tests', () {
@@ -73,10 +73,10 @@ void main() {
         id: 'p1',
         challengeId: 'c1',
         challengeTitle: 'Chạy bộ',
-        memberId: 'm1',
         memberName: 'Huỳnh',
         rewardAmount: 30000,
         imagePath: '/path/to/img.jpg',
+        ocrExtractedText: 'Chạy bộ hoàn thành',
         submittedAt: DateTime(2026, 11, 28, 10, 15),
       );
       expect(proof.formattedRewardAmount, '30.000 đ');

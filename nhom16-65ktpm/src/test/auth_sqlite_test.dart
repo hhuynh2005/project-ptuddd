@@ -8,6 +8,7 @@ void main() {
 
     setUp(() {
       authService.logout();
+      authService.resetForTesting();
     });
 
     test('Kiểm tra danh sách 4 tài khoản demo đầy đủ thông tin thành viên', () {
