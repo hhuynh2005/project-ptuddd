@@ -154,46 +154,52 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
           // NÚT KIỂM DUYỆT ADMIN KÈM BADGE SỐ LƯỢNG CHỜ DUYỆT (CHỈ HIỂN THỊ KHI LÀ ADMIN)
           if (AuthService.instance.isAdmin)
-            Stack(
-              alignment: Alignment.topRight,
-              children: [
-                IconButton(
-                  tooltip: 'Kiểm duyệt minh chứng (Admin)',
-                  icon: const Icon(Icons.admin_panel_settings_rounded),
-                  color: AppColors.primary,
-                  onPressed: _openAdminReview,
-                ),
-                if (_pendingProofsCount > 0)
-                  Positioned(
-                    right: 8,
-                    top: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 5, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.accent,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: theme.scaffoldBackgroundColor,
-                          width: 1.5,
-                        ),
-                      ),
-                      constraints: const BoxConstraints(
-                        minWidth: 16,
-                        minHeight: 16,
-                      ),
-                      child: Text(
-                        '$_pendingProofsCount',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _openAdminReview,
+              child: Stack(
+                alignment: Alignment.topRight,
+                children: [
+                  IconButton(
+                    tooltip: 'Kiểm duyệt minh chứng (Admin)',
+                    icon: const Icon(Icons.admin_panel_settings_rounded),
+                    color: AppColors.primary,
+                    onPressed: _openAdminReview,
+                  ),
+                  if (_pendingProofsCount > 0)
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      child: IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.accent,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: theme.scaffoldBackgroundColor,
+                              width: 1.5,
+                            ),
+                          ),
+                          constraints: const BoxConstraints(
+                            minWidth: 18,
+                            minHeight: 18,
+                          ),
+                          child: Text(
+                            '$_pendingProofsCount',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
 
           // NÚT CHUYỂN CHẾ ĐỘ SÁNG / TỐI

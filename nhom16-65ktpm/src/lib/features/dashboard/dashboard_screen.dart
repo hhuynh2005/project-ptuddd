@@ -7,6 +7,7 @@ import '../../data/models/challenge_model.dart';
 import '../../data/models/fund_transaction_model.dart';
 import '../../data/models/proof_model.dart';
 import '../../data/repositories/fund_repository.dart';
+import '../admin_review/admin_review_screen.dart';
 import '../challenges/challenge_detail_screen.dart';
 
 /// Màn hình Dashboard / Trang chủ GoodDeeds Fund chuẩn Senior Product Designer
@@ -33,6 +34,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   double _totalIncome = 0;
   double _totalExpense = 0;
   int _proofCount = 0;
+  int _pendingProofsCount = 0;
   List<ProofModel> _proofs = [];
   List<ChallengeModel> _challenges = [];
   List<FundTransactionModel> _recentTransactions = [];
@@ -106,6 +108,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final proofs = await _fundRepo.getProofs();
       final challenges = await _fundRepo.getChallenges();
       final transactions = await _fundRepo.getTransactions();
+      final pendingProofs = await _fundRepo.getPendingProofs();
 
       if (mounted) {
         setState(() {
@@ -113,6 +116,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _totalIncome = income;
           _totalExpense = expense;
           _proofCount = proofs.length;
+          _pendingProofsCount = pendingProofs.length;
           _proofs = proofs;
           _challenges = challenges.isNotEmpty ? challenges : _defaultChallenges;
           _recentTransactions = transactions.take(4).toList();
@@ -126,6 +130,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _totalIncome = 2000000;
           _totalExpense = 0;
           _proofCount = 4;
+          _pendingProofsCount = 2;
           _challenges = _defaultChallenges;
           _isLoading = false;
         });
@@ -221,6 +226,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _buildUserWelcomeHeader(theme, isDark),
           const SizedBox(height: 16),
 
+          // BANNER THÔNG BÁO MINH CHỨNG CHỜ DUYỆT (DÀNH CHO ADMIN)
+          if ((AuthService.instance.currentUser?.isAdmin ?? false) &&
+              _pendingProofsCount > 0)
+            _buildAdminPendingAlertBanner(theme, isDark),
+
           // 2. THẺ TỔNG QUỸ GRADIENT TEAL
           _buildFundSummaryCard(isDark),
           const SizedBox(height: 16),
@@ -301,20 +311,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: (isAdmin ? AppColors.primary : Colors.blueGrey)
-                          .withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      isAdmin ? 'Admin' : 'Thành viên',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: isAdmin ? AppColors.primary : Colors.blueGrey,
+                  InkWell(
+                    onTap: isAdmin
+                        ? () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const AdminReviewScreen(),
+                              ),
+                            );
+                            _loadDashboardData();
+                          }
+                        : null,
+                    borderRadius: BorderRadius.circular(6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: (isAdmin ? AppColors.primary : Colors.blueGrey)
+                            .withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            isAdmin ? 'Admin' : 'Thành viên',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color:
+                                  isAdmin ? AppColors.primary : Colors.blueGrey,
+                            ),
+                          ),
+                          if (isAdmin) ...[
+                            const SizedBox(width: 3),
+                            const Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              size: 8,
+                              color: AppColors.primary,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
@@ -334,6 +371,91 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  /// Banner thông báo dành cho Admin khi có minh chứng cần duyệt
+  Widget _buildAdminPendingAlertBanner(ThemeData theme, bool isDark) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF2A1C0A) : const Color(0xFFFFF7ED),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark ? const Color(0xFF8A531A) : const Color(0xFFFDBA74),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.orange.withValues(alpha: 0.08),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: AppColors.accent.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.notifications_active_rounded,
+              color: AppColors.accent,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Có $_pendingProofsCount minh chứng chờ duyệt',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: isDark ? Colors.orange.shade200 : const Color(0xFF9A3412),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Duyệt để giải ngân tiền thưởng vào sổ quỹ',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isDark ? Colors.orange.shade300 : const Color(0xFFC2410C),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.accent,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AdminReviewScreen()),
+              );
+              _loadDashboardData();
+            },
+            icon: const Icon(Icons.arrow_forward_rounded, size: 16),
+            label: const Text(
+              'Duyệt ngay',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

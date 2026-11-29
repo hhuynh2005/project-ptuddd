@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+
 import '../../data/datasources/database_helper.dart';
 import '../../data/models/challenge_model.dart';
 import '../../data/models/fund_transaction_model.dart';
@@ -10,11 +13,24 @@ class SupabaseConfig {
     this.anonKey = '',
   });
 
-  /// Đọc cấu hình từ biến môi trường (--dart-define) khi build hoặc chạy app
+  /// URL & Anon Key mặc định của dự án GoodDeeds Nhóm 16 trên Supabase Cloud
+  static const String defaultProjectUrl =
+      'https://ygkebxhqogkwxbzkvarh.supabase.co';
+  static const String defaultAnonKey =
+      'sb_publishable_aNtE5SDPQ_DBGl7lpCdPdg_x_C0YokN';
+
+  /// Đọc cấu hình từ biến môi trường (--dart-define) khi build hoặc chạy app,
+  /// tự động dự phòng sang thông tin Supabase Cloud chuẩn của nhóm nếu chưa khai báo.
   factory SupabaseConfig.fromEnvironment() {
     return const SupabaseConfig(
-      projectUrl: String.fromEnvironment('SUPABASE_URL', defaultValue: ''),
-      anonKey: String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: ''),
+      projectUrl: String.fromEnvironment(
+        'SUPABASE_URL',
+        defaultValue: defaultProjectUrl,
+      ),
+      anonKey: String.fromEnvironment(
+        'SUPABASE_ANON_KEY',
+        defaultValue: defaultAnonKey,
+      ),
     );
   }
 
@@ -264,28 +280,20 @@ class SupabaseSyncService implements ICloudSyncAdapter {
       final transactionRows =
           transactions.map(SupabaseRecordMapper.transactionToRow).toList();
 
-      if (_remoteUpsertHandler == null) {
-        return SyncResult(
-          success: false,
-          status: CloudSyncStatus.offlineFallback,
-          message:
-              'Chưa gắn Supabase Client transport — dữ liệu vẫn được bảo toàn cục bộ trên SQLite.',
-          syncedAt: now,
-        );
-      }
+      final handler = _remoteUpsertHandler ?? _defaultRemoteUpsert;
 
       // Đẩy tuần tự theo đúng thứ tự ràng buộc khóa ngoại PostgreSQL
       if (challengeRows.isNotEmpty) {
-        await _remoteUpsertHandler(
+        await handler(
           SupabaseConfig.tableChallenges,
           challengeRows,
         );
       }
       if (proofRows.isNotEmpty) {
-        await _remoteUpsertHandler(SupabaseConfig.tableProofs, proofRows);
+        await handler(SupabaseConfig.tableProofs, proofRows);
       }
       if (transactionRows.isNotEmpty) {
-        await _remoteUpsertHandler(
+        await handler(
           SupabaseConfig.tableFundTransactions,
           transactionRows,
         );
@@ -302,13 +310,42 @@ class SupabaseSyncService implements ICloudSyncAdapter {
         pushedTransactions: transactionRows.length,
       );
     } catch (e) {
+      String userMessage =
+          'Không thể kết nối Supabase ($e). Đã tự động chuyển về chế độ Offline SQLite.';
+      if (e.toString().contains('42501') ||
+          e.toString().contains('row-level security')) {
+        userMessage =
+            'Supabase đang chặn do chính sách RLS. Vui lòng chạy lệnh tắt RLS hoặc mở quyền Anon trên Supabase SQL Editor.';
+      }
       return SyncResult(
         success: false,
         status: CloudSyncStatus.offlineFallback,
-        message:
-            'Không thể kết nối Supabase ($e). Đã tự động chuyển về chế độ Offline SQLite.',
+        message: userMessage,
         syncedAt: DateTime.now(),
       );
+    }
+  }
+
+  Future<void> _defaultRemoteUpsert(
+    String tableName,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    final baseUrl = config.projectUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final uri = Uri.parse('$baseUrl/rest/v1/$tableName');
+    final response = await http.post(
+      uri,
+      headers: {
+        'apikey': config.anonKey,
+        'Authorization': 'Bearer ${config.anonKey}',
+        'Content-Type': 'application/json',
+        'Prefer': 'resolution=merge-duplicates',
+      },
+      body: jsonEncode(rows),
+    );
+
+    if (response.statusCode >= 400) {
+      throw Exception(
+          'Supabase REST (${response.statusCode}): ${response.body}');
     }
   }
 

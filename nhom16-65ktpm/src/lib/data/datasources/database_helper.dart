@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../core/database/database_factory_setup.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../models/challenge_model.dart';
 import '../models/fund_transaction_model.dart';
 import '../models/proof_model.dart';
@@ -42,7 +46,7 @@ class DatabaseHelper {
       final dbPath = await getDatabasesPath();
       final path = kIsWeb ? _dbName : p.join(dbPath, _dbName);
 
-      return await openDatabase(
+      final db = await openDatabase(
         path,
         version: _dbVersion,
         onConfigure: (db) async {
@@ -54,14 +58,106 @@ class DatabaseHelper {
         onCreate: _onCreate,
         onUpgrade: _onUpgrade,
       );
+
+      if (kIsWeb) {
+        await _restoreWebSnapshotIfAny(db);
+      }
+      return db;
     } catch (e) {
       // Fallback an toàn cho môi trường test VM nếu chưa nạp driver
       debugPrint('[DatabaseHelper] Fallback mở database inMemory: $e');
-      return await openDatabase(
+      final fallbackDb = await openDatabase(
         inMemoryDatabasePath,
         version: _dbVersion,
         onCreate: _onCreate,
       );
+      if (kIsWeb) {
+        await _restoreWebSnapshotIfAny(fallbackDb);
+      }
+      return fallbackDb;
+    }
+  }
+
+  static const String _webSnapshotKey = 'gooddeeds_web_snapshot';
+
+  /// Lưu ảnh chụp dữ liệu vào localStorage trình duyệt (chỉ chạy trên Web)
+  Future<void> _persistWebSnapshot() async {
+    _autoSyncCloud();
+    if (!kIsWeb) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final data = await exportToJsonMap();
+      await prefs.setString(_webSnapshotKey, jsonEncode(data));
+      debugPrint('[DatabaseHelper] Đã lưu snapshot web vào localStorage');
+    } catch (e) {
+      debugPrint('[DatabaseHelper] Lỗi lưu snapshot web: $e');
+    }
+  }
+
+  /// Tự động đẩy dữ liệu lên Supabase Cloud ngầm không làm đơ giao diện
+  void _autoSyncCloud() {
+    try {
+      final syncService = SupabaseSyncService(
+        config: SupabaseConfig.fromEnvironment(),
+      );
+      if (syncService.config.isConfigured) {
+        unawaited(syncService.syncAll().then((res) {
+          if (res.success) {
+            debugPrint('[AutoSync] Tự động đồng bộ Supabase Cloud thành công');
+          }
+        }));
+      }
+    } catch (_) {}
+  }
+
+  /// Khôi phục toàn vẹn dữ liệu từ localStorage khi người dùng bấm F5 trên Web
+  Future<void> _restoreWebSnapshotIfAny(Database db) async {
+    if (!kIsWeb) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_webSnapshotKey);
+      if (raw != null && raw.isNotEmpty) {
+        final payload = jsonDecode(raw) as Map<String, dynamic>;
+        final rawData = payload['data'];
+        if (rawData is Map<String, dynamic>) {
+          final challenges = rawData[tableChallenges];
+          final proofs = rawData[tableProofs];
+          final txs = rawData[tableFundTransactions];
+
+          await db.transaction((txn) async {
+            if (challenges is List && challenges.isNotEmpty) {
+              for (final c in challenges) {
+                await txn.insert(
+                  tableChallenges,
+                  Map<String, dynamic>.from(c as Map),
+                  conflictAlgorithm: ConflictAlgorithm.replace,
+                );
+              }
+            }
+            if (proofs is List && proofs.isNotEmpty) {
+              for (final p in proofs) {
+                await txn.insert(
+                  tableProofs,
+                  Map<String, dynamic>.from(p as Map),
+                  conflictAlgorithm: ConflictAlgorithm.replace,
+                );
+              }
+            }
+            if (txs is List && txs.isNotEmpty) {
+              for (final tx in txs) {
+                await txn.insert(
+                  tableFundTransactions,
+                  Map<String, dynamic>.from(tx as Map),
+                  conflictAlgorithm: ConflictAlgorithm.replace,
+                );
+              }
+            }
+          });
+          debugPrint('[DatabaseHelper] Khôi phục thành công dữ liệu từ localStorage sau F5');
+        }
+      }
+    } catch (e) {
+      debugPrint('[DatabaseHelper] Lỗi đọc web snapshot: $e');
     }
   }
 
@@ -279,6 +375,44 @@ class DatabaseHelper {
       createdAt: now.subtract(const Duration(days: 10)),
     );
     await db.insert(tableFundTransactions, initialTx.toMap());
+
+    // Nạp sẵn 2 minh chứng chờ duyệt (Pending) cho Lê Anh Tuấn và Nguyễn Trung Kiên
+    final initialProofs = [
+      ProofModel(
+        id: 'proof_seed_01',
+        challengeId: 'ch_01',
+        challengeTitle: 'Dậy sớm trước 6:00 sáng',
+        memberName: 'Lê Anh Tuấn',
+        imagePath: 'assets/images/proof_morning_demo.png',
+        ocrExtractedText: 'Bàn học lúc 05:30 sáng - Học bài GoodDeeds Fund',
+        detectedTime: '05:30',
+        submittedAt: now.subtract(const Duration(hours: 2)),
+        status: ProofStatus.pending,
+        rewardAmount: 20000,
+        note: 'Em nộp minh chứng dậy sớm học bài môn PTUDDD ạ!',
+      ),
+      ProofModel(
+        id: 'proof_seed_02',
+        challengeId: 'ch_03',
+        challengeTitle: 'Giải 5 bài toán tư duy / code thuật toán',
+        memberName: 'Nguyễn Trung Kiên',
+        imagePath: 'assets/images/proof_code_demo.png',
+        ocrExtractedText: 'LeetCode Problem 120 Solved - Algorithm Accepted',
+        detectedTime: '21:15',
+        submittedAt: now.subtract(const Duration(hours: 1)),
+        status: ProofStatus.pending,
+        rewardAmount: 30000,
+        note: 'Em vừa giải xong 5 bài toán thuật toán rèn luyện tư duy ạ.',
+      ),
+    ];
+
+    for (final p in initialProofs) {
+      await db.insert(
+        tableProofs,
+        p.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
   }
 
   // ==========================================
@@ -306,11 +440,13 @@ class DatabaseHelper {
 
   Future<int> insertChallenge(ChallengeModel challenge) async {
     final db = await database;
-    return await db.insert(
+    final id = await db.insert(
       tableChallenges,
       challenge.toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    await _persistWebSnapshot();
+    return id;
   }
 
   // ==========================================
@@ -338,11 +474,13 @@ class DatabaseHelper {
 
   Future<int> insertProof(ProofModel proof) async {
     final db = await database;
-    return await db.insert(
+    final id = await db.insert(
       tableProofs,
       proof.toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    await _persistWebSnapshot();
+    return id;
   }
 
   /// Hỗ trợ truyền cơ sở dữ liệu in-memory độc lập trong môi trường kiểm thử tự động.
@@ -361,7 +499,7 @@ class DatabaseHelper {
     String? adminFeedback,
   }) async {
     final db = await database;
-    return await db.transaction((txn) async {
+    final result = await db.transaction((txn) async {
       final List<Map<String, dynamic>> maps = await txn.query(
         tableProofs,
         where: 'id = ?',
@@ -475,6 +613,10 @@ class DatabaseHelper {
         newBalance: totalIncome - totalExpense,
       );
     });
+    if (result.approved) {
+      await _persistWebSnapshot();
+    }
+    return result;
   }
 
   /// Duyệt minh chứng (tương thích ngược trả về bool):
@@ -500,6 +642,9 @@ class DatabaseHelper {
       where: 'id = ? AND status = ?',
       whereArgs: [proofId, ProofStatus.pending.name],
     );
+    if (count > 0) {
+      await _persistWebSnapshot();
+    }
     return count > 0;
   }
 
@@ -517,11 +662,13 @@ class DatabaseHelper {
 
   Future<int> insertTransaction(FundTransactionModel tx) async {
     final db = await database;
-    return await db.insert(
+    final id = await db.insert(
       tableFundTransactions,
       tx.toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    await _persistWebSnapshot();
+    return id;
   }
 
   Future<double> getTotalIncome() async {

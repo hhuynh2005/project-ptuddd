@@ -35,7 +35,7 @@ class _ChatbotSheetState extends State<ChatbotSheet> {
     },
   ];
 
-  void _sendMessage([String? prompt]) {
+  void _sendMessage([String? prompt]) async {
     final text = prompt ?? _controller.text.trim();
     if (text.isEmpty || _isTyping) return;
 
@@ -50,16 +50,13 @@ class _ChatbotSheetState extends State<ChatbotSheet> {
 
     _scrollToBottom();
 
-    // Giả lập độ trễ tra cứu tri thức AI sinh động (350ms)
-    Future.delayed(const Duration(milliseconds: 350), () {
-      if (!mounted) return;
-      final reply = _qaService.answerQuestion(text);
-      setState(() {
-        _isTyping = false;
-        _messages.add({'isUser': false, 'text': reply});
-      });
-      _scrollToBottom();
+    final reply = await _qaService.askGroqOrFallback(text);
+    if (!mounted) return;
+    setState(() {
+      _isTyping = false;
+      _messages.add({'isUser': false, 'text': reply});
     });
+    _scrollToBottom();
   }
 
   void _scrollToBottom() {

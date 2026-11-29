@@ -1,8 +1,142 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+
 /// Dịch vụ Trợ lý Hỏi Đáp Thông Minh (AI Q&A Assistant Service)
+/// Hỗ trợ gọi Groq Cloud API (Llama 3.3 70B) và tự động fallback về tri thức cục bộ
 /// Phụ trách: Nguyễn Văn Huỳnh (Nhóm trưởng)
 class QaAssistantService {
-  QaAssistantService._internal();
+  QaAssistantService._internal() {
+    // Tự động nạp GROQ_API_KEY từ file .env nếu có
+    if (!kIsWeb) {
+      loadFromEnvFile('.env');
+    }
+  }
+
   static final QaAssistantService instance = QaAssistantService._internal();
+
+  static const String modelGptOss120b = 'openai/gpt-oss-120b';
+  static const String modelGptOss20b = 'openai/gpt-oss-20b';
+
+  String _groqApiKey = const String.fromEnvironment('GROQ_API_KEY', defaultValue: '');
+  String _groqModel = const String.fromEnvironment(
+    'GROQ_MODEL',
+    defaultValue: modelGptOss120b,
+  );
+
+  /// Cấu hình hoặc ghi đè API Key từ file .env hoặc lúc runtime
+  void setGroqApiKey(String key) {
+    _groqApiKey = key.trim();
+  }
+
+  /// Chọn model suy luận: 'openai/gpt-oss-120b' hoặc 'openai/gpt-oss-20b'
+  void setGroqModel(String model) {
+    _groqModel = model.trim();
+  }
+
+  String get groqApiKey => _groqApiKey;
+  String get groqModel => _groqModel;
+  bool get hasGroqApiKey => _groqApiKey.isNotEmpty;
+
+  /// Đọc tự động file .env ở thư mục chạy ứng dụng
+  void loadFromEnvFile([String path = '.env']) {
+    try {
+      final file = File(path);
+      if (file.existsSync()) {
+        final lines = file.readAsLinesSync();
+        for (final line in lines) {
+          final trimmed = line.trim();
+          if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
+          final splitIdx = trimmed.indexOf('=');
+          if (splitIdx > 0) {
+            final key = trimmed.substring(0, splitIdx).trim();
+            final value = trimmed.substring(splitIdx + 1).trim();
+            if (key == 'GROQ_API_KEY' && value.isNotEmpty) {
+              setGroqApiKey(value);
+            } else if (key == 'GROQ_MODEL' && value.isNotEmpty) {
+              setGroqModel(value);
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Bỏ qua lỗi truy cập file khi chạy môi trường hạn chế
+    }
+  }
+
+  /// Gọi Groq Cloud API với cơ chế dự phòng 2 tầng:
+  /// Tầng 1: Model chính (openai/gpt-oss-120b)
+  /// Tầng 2: Model phụ siêu tốc (openai/gpt-oss-20b)
+  /// Tầng 3: Tri thức nội bộ Offline-First
+  Future<String> askGroqOrFallback(String query, {http.Client? client}) async {
+    final cleanQuery = query.trim();
+    if (cleanQuery.isEmpty) {
+      return answerQuestion('');
+    }
+
+    if (!hasGroqApiKey) {
+      return answerQuestion(cleanQuery);
+    }
+
+    final httpClient = client ?? http.Client();
+    final candidateModels = [
+      _groqModel,
+      _groqModel == modelGptOss120b ? modelGptOss20b : modelGptOss120b,
+    ];
+
+    try {
+      for (final modelName in candidateModels) {
+        try {
+          final response = await httpClient
+              .post(
+                Uri.parse('https://api.groq.com/openai/v1/chat/completions'),
+                headers: {
+                  'Authorization': 'Bearer $_groqApiKey',
+                  'Content-Type': 'application/json; charset=utf-8',
+                },
+                body: jsonEncode({
+                  'model': modelName,
+                  'messages': [
+                    {
+                      'role': 'system',
+                      'content':
+                          'Bạn là Trợ lý AI của GoodDeeds Fund (Nhóm 16 - Lớp 65KTPM). Hãy trả lời ngắn gọn, thân thiện, súc tích bằng tiếng Việt về quy chế thử thách việc tốt, hướng dẫn nộp minh chứng AI OCR và đối soát Sổ Quỹ Thu - Chi minh bạch.',
+                    },
+                    {'role': 'user', 'content': cleanQuery},
+                  ],
+                  'temperature': 0.7,
+                  'max_tokens': 512,
+                }),
+              )
+              .timeout(const Duration(seconds: 8));
+
+          if (response.statusCode == 200) {
+            final data = jsonDecode(utf8.decode(response.bodyBytes))
+                as Map<String, dynamic>;
+            final choices = data['choices'] as List<dynamic>?;
+            if (choices != null && choices.isNotEmpty) {
+              final first = choices.first as Map<String, dynamic>;
+              final message = first['message'] as Map<String, dynamic>?;
+              final content = message?['content'] as String?;
+              if (content != null && content.trim().isNotEmpty) {
+                return content.trim();
+              }
+            }
+          }
+          debugPrint('[GroqAPI] Model $modelName phản hồi ${response.statusCode}, chuyển model tiếp theo...');
+        } catch (innerError) {
+          debugPrint('[GroqAPI] Lỗi model $modelName ($innerError), thử model dự phòng...');
+        }
+      }
+    } finally {
+      if (client == null) {
+        httpClient.close();
+      }
+    }
+
+    return answerQuestion(cleanQuery);
+  }
 
   /// Cơ sở tri thức trả lời tự động cho GoodDeeds Fund
   final List<Map<String, dynamic>> _knowledgeBase = [

@@ -320,6 +320,8 @@ class _AdminReviewScreenState extends State<AdminReviewScreen> {
                         proof: proof,
                         timeText: _time(proof.submittedAt),
                         onTap: () => _showDetail(proof),
+                        onApprove: () => _approve(proof),
+                        onReject: () => _reject(proof),
                       );
                     },
                   ),

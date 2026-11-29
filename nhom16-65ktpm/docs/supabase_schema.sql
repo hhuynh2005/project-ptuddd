@@ -103,22 +103,23 @@ ALTER TABLE public.challenges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.proofs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fund_transactions ENABLE ROW LEVEL SECURITY;
 
--- Cho phép mọi thành viên đọc công khai danh sách thử thách, minh chứng và Sổ Quỹ
-CREATE POLICY "Public read challenges" ON public.challenges
-    FOR SELECT USING (TRUE);
+-- Cho phép ứng dụng di động / web đồng bộ Offline-First hai chiều qua Anon Key
+DROP POLICY IF EXISTS "Public read challenges" ON public.challenges;
+CREATE POLICY "Public full access challenges" ON public.challenges
+    FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
-CREATE POLICY "Public read proofs" ON public.proofs
-    FOR SELECT USING (TRUE);
+DROP POLICY IF EXISTS "Public read proofs" ON public.proofs;
+DROP POLICY IF EXISTS "Authenticated upsert proofs" ON public.proofs;
+CREATE POLICY "Public full access proofs" ON public.proofs
+    FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
-CREATE POLICY "Public read fund_transactions" ON public.fund_transactions
-    FOR SELECT USING (TRUE);
+DROP POLICY IF EXISTS "Public read fund_transactions" ON public.fund_transactions;
+DROP POLICY IF EXISTS "Authenticated upsert fund_transactions" ON public.fund_transactions;
+CREATE POLICY "Public full access fund_transactions" ON public.fund_transactions
+    FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
--- Chỉ tài khoản đã xác thực mới được ghi / đồng bộ dữ liệu
-CREATE POLICY "Authenticated upsert proofs" ON public.proofs
-    FOR ALL USING (auth.role() = 'authenticated');
-
-CREATE POLICY "Authenticated upsert fund_transactions" ON public.fund_transactions
-    FOR ALL USING (auth.role() = 'authenticated');
+CREATE POLICY "Public full access users" ON public.users
+    FOR ALL USING (TRUE) WITH CHECK (TRUE);
 
 -- -----------------------------------------------------------------------------
 -- 7. SUPABASE STORAGE BUCKETS (Lưu trữ ảnh minh chứng & ảnh sao kê giải ngân)

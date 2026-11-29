@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_colors.dart';
+import '../../core/services/supabase_sync_service.dart';
 import '../../data/models/fund_transaction_model.dart';
 import '../../data/repositories/fund_repository.dart';
 import 'disbursement_form_screen.dart';
@@ -52,6 +53,50 @@ class _FundLedgerScreenState extends State<FundLedgerScreen> {
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _syncWithCloud() async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+            ),
+            SizedBox(width: 12),
+            Text('Đang đồng bộ dữ liệu lên Supabase Cloud...'),
+          ],
+        ),
+        duration: Duration(seconds: 2),
+      ),
+    );
+
+    try {
+      final syncService = SupabaseSyncService(
+        config: SupabaseConfig.fromEnvironment(),
+      );
+      final result = await syncService.syncAll();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.message),
+          backgroundColor:
+              result.success ? AppColors.primary : Colors.orange.shade800,
+        ),
+      );
+      if (result.success) {
+        await _loadLedgerData();
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Lỗi đồng bộ: $e')),
+      );
+    }
   }
 
   void _onSearchChanged() {
@@ -153,6 +198,11 @@ class _FundLedgerScreenState extends State<FundLedgerScreen> {
         ),
         centerTitle: false,
         actions: [
+          IconButton(
+            tooltip: 'Đồng bộ Supabase Cloud',
+            icon: const Icon(Icons.cloud_sync_rounded),
+            onPressed: _syncWithCloud,
+          ),
           IconButton(
             tooltip: 'Làm mới',
             icon: const Icon(Icons.refresh_rounded),
