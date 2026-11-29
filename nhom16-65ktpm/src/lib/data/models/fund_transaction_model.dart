@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:intl/intl.dart';
+import '../../core/utils/app_formatters.dart';
 
 enum TransactionType {
   thu, // Gây quỹ từ thử thách hoàn thành hoặc nhà tài trợ
@@ -37,16 +37,13 @@ class FundTransactionModel {
 
   String get typeDisplay => isIncome ? 'Thu' : 'Chi';
 
-  String get formattedAmount {
-    final formatter = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
-    final prefix = isIncome ? '+' : '-';
-    return '$prefix${formatter.format(amount)}';
-  }
+  String get formattedAmount => AppFormatters.formatCurrency(
+        amount,
+        withSign: true,
+        isIncome: isIncome,
+      );
 
-  String get formattedCreatedAt {
-    final formatter = DateFormat('HH:mm - dd/MM/yyyy');
-    return formatter.format(createdAt);
-  }
+  String get formattedCreatedAt => AppFormatters.formatDateTime(createdAt);
 
   /// Chuyển đối tượng thành Map để lưu vào SQLite
   Map<String, dynamic> toMap() {
