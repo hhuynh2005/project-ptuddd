@@ -10,6 +10,22 @@ class SupabaseConfig {
     this.anonKey = '',
   });
 
+  /// Đọc cấu hình từ biến môi trường (--dart-define) khi build hoặc chạy app
+  factory SupabaseConfig.fromEnvironment() {
+    return const SupabaseConfig(
+      projectUrl: String.fromEnvironment('SUPABASE_URL', defaultValue: ''),
+      anonKey: String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: ''),
+    );
+  }
+
+  /// Khởi tạo cấu hình từ Map nạp từ tệp .env
+  factory SupabaseConfig.fromEnvMap(Map<String, String> env) {
+    return SupabaseConfig(
+      projectUrl: env['SUPABASE_URL'] ?? '',
+      anonKey: env['SUPABASE_ANON_KEY'] ?? '',
+    );
+  }
+
   final String projectUrl;
   final String anonKey;
 
