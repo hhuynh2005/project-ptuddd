@@ -738,6 +738,117 @@ class DatabaseHelper {
     };
   }
 
+  // ==========================================
+  // 6. SAO LƯU & KHÔI PHỤC DỮ LIỆU JSON (BACKUP / RESTORE)
+  // ==========================================
+
+  /// Xuất toàn bộ dữ liệu Sổ Quỹ (3 bảng: challenges, proofs, fund_transactions)
+  /// thành cấu trúc Map chuẩn JSON để sao lưu hoặc chuyển dữ liệu giữa các thiết bị.
+  Future<Map<String, dynamic>> exportToJsonMap() async {
+    final db = await database;
+    final challenges = await db.query(tableChallenges);
+    final proofs = await db.query(tableProofs, orderBy: 'submittedAt DESC');
+    final transactions = await db.query(
+      tableFundTransactions,
+      orderBy: 'createdAt DESC',
+    );
+
+    return {
+      'appName': 'GoodDeeds Fund',
+      'schemaVersion': _dbVersion,
+      'exportedAt': DateTime.now().toIso8601String(),
+      'summary': {
+        'challengesCount': challenges.length,
+        'proofsCount': proofs.length,
+        'transactionsCount': transactions.length,
+      },
+      'data': {
+        tableChallenges: challenges,
+        tableProofs: proofs,
+        tableFundTransactions: transactions,
+      },
+    };
+  }
+
+  /// Nhập (khôi phục / gộp) dữ liệu từ Map JSON vào SQLite trong một transaction nguyên tử.
+  /// - Tuân thủ đúng thứ tự khóa ngoại: `challenges` -> `proofs` -> `fund_transactions`.
+  /// - Dùng `ConflictAlgorithm.replace` để chống trùng ID khi khôi phục nhiều lần.
+  /// - Nếu [clearExisting] = true sẽ xóa sạch dữ liệu cũ theo thứ tự ngược khóa ngoại trước khi nạp.
+  Future<Map<String, int>> importFromJsonMap(
+    Map<String, dynamic> payload, {
+    bool clearExisting = false,
+  }) async {
+    final rawData = payload['data'];
+    if (rawData is! Map<String, dynamic>) {
+      throw const FormatException(
+        'Tệp sao lưu JSON không hợp lệ: thiếu trường "data".',
+      );
+    }
+
+    final rawChallenges = rawData[tableChallenges];
+    final rawProofs = rawData[tableProofs];
+    final rawTransactions = rawData[tableFundTransactions];
+
+    if (rawChallenges is! List ||
+        rawProofs is! List ||
+        rawTransactions is! List) {
+      throw const FormatException(
+        'Tệp sao lưu JSON không hợp lệ: thiếu bảng challenges, proofs hoặc fund_transactions.',
+      );
+    }
+
+    // Parse & validate toàn bộ bản ghi trước khi mở SQLite transaction
+    final challenges = rawChallenges
+        .map((e) => ChallengeModel.fromMap(Map<String, dynamic>.from(e as Map)))
+        .toList();
+    final proofs = rawProofs
+        .map((e) => ProofModel.fromMap(Map<String, dynamic>.from(e as Map)))
+        .toList();
+    final transactions = rawTransactions
+        .map((e) =>
+            FundTransactionModel.fromMap(Map<String, dynamic>.from(e as Map)))
+        .toList();
+
+    final db = await database;
+    return await db.transaction((txn) async {
+      if (clearExisting) {
+        await txn.delete(tableFundTransactions);
+        await txn.delete(tableProofs);
+        await txn.delete(tableChallenges);
+      }
+
+      for (final ch in challenges) {
+        await txn.insert(
+          tableChallenges,
+          ch.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      for (final proof in proofs) {
+        await txn.insert(
+          tableProofs,
+          proof.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      for (final tx in transactions) {
+        await txn.insert(
+          tableFundTransactions,
+          tx.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      return {
+        tableChallenges: challenges.length,
+        tableProofs: proofs.length,
+        tableFundTransactions: transactions.length,
+      };
+    });
+  }
+
   Future<void> close() async {
     final db = _database;
     if (db != null) {
