@@ -20,7 +20,7 @@ class DatabaseHelper {
 
   static Database? _database;
   static const String _dbName = 'gooddeeds_fund.db';
-  static const int _dbVersion = 2;
+  static const int _dbVersion = 3;
 
   // Tên các bảng
   static const String tableChallenges = 'challenges';
@@ -119,10 +119,39 @@ class DatabaseHelper {
     // 4. Bảng users
     await _createUsersTable(db);
 
+    // 5. Tạo các chỉ mục (Indexes) tối ưu hóa hiệu năng truy vấn
+    await _createIndexes(db);
+
     // Chèn dữ liệu mẫu ban đầu (Seed Data)
     await _seedInitialData(db);
     await _seedUsersData(db);
   }
+
+  /// Tạo các chỉ mục SQLite cho các cột truy vấn thường xuyên trên 4 bảng
+  Future<void> _createIndexes(Database db) async {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_proofs_status ON $tableProofs (status)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_proofs_challenge_id ON $tableProofs (challengeId)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_fund_tx_type_created ON $tableFundTransactions (type, createdAt DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_fund_tx_proof_id ON $tableFundTransactions (proofId)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_fund_tx_category ON $tableFundTransactions (category)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_users_email ON $tableUsers (email)',
+    );
+  }
+
+  /// Hỗ trợ kiểm thử tạo indexes trên in-memory DB
+  @visibleForTesting
+  Future<void> createIndexesForTesting(Database db) => _createIndexes(db);
 
   /// Tạo bảng users lưu trữ tài khoản người dùng và phân quyền
   Future<void> _createUsersTable(Database db) async {
@@ -144,6 +173,9 @@ class DatabaseHelper {
     if (oldVersion < 2) {
       await _createUsersTable(db);
       await _seedUsersData(db);
+    }
+    if (oldVersion < 3) {
+      await _createIndexes(db);
     }
   }
 
@@ -618,6 +650,92 @@ class DatabaseHelper {
       where: 'id = ?',
       whereArgs: [userId],
     );
+  }
+
+  // ==========================================
+  // 5. KIỂM TRA TOÀN VẸN & TỐI ƯU HÓA CSDL (DATA INTEGRITY)
+  // ==========================================
+
+  /// Kiểm tra toàn vẹn dữ liệu trên cả 4 bảng (`challenges`, `proofs`,
+  /// `fund_transactions`, `users`), đối chiếu số dư và liệt kê các SQLite Indexes.
+  Future<Map<String, dynamic>> getDatabaseIntegrityReport() async {
+    final db = await database;
+
+    Future<int> countRows(String table) async {
+      final res = await db.rawQuery('SELECT COUNT(*) as cnt FROM $table');
+      return (res.first['cnt'] as num?)?.toInt() ?? 0;
+    }
+
+    final challengesCount = await countRows(tableChallenges);
+    final proofsCount = await countRows(tableProofs);
+    final transactionsCount = await countRows(tableFundTransactions);
+    final usersCount = await countRows(tableUsers);
+
+    // Kiểm tra bản ghi mồ côi (vi phạm tham chiếu khóa ngoại)
+    final orphanProofsRes = await db.rawQuery('''
+      SELECT COUNT(*) as cnt FROM $tableProofs p
+      LEFT JOIN $tableChallenges c ON p.challengeId = c.id
+      WHERE c.id IS NULL
+    ''');
+    final orphanProofsCount =
+        (orphanProofsRes.first['cnt'] as num?)?.toInt() ?? 0;
+
+    final orphanTxRes = await db.rawQuery('''
+      SELECT COUNT(*) as cnt FROM $tableFundTransactions t
+      LEFT JOIN $tableProofs p ON t.proofId = p.id
+      WHERE t.proofId IS NOT NULL AND p.id IS NULL
+    ''');
+    final orphanTransactionsCount =
+        (orphanTxRes.first['cnt'] as num?)?.toInt() ?? 0;
+
+    // Kiểm tra chống cộng trùng tiền Thu cho cùng một minh chứng
+    final dupCreditRes = await db.rawQuery('''
+      SELECT COUNT(*) as cnt FROM (
+        SELECT proofId FROM $tableFundTransactions
+        WHERE proofId IS NOT NULL AND type = ?
+        GROUP BY proofId
+        HAVING COUNT(*) > 1
+      )
+    ''', [TransactionType.thu.name]);
+    final duplicateProofCreditCount =
+        (dupCreditRes.first['cnt'] as num?)?.toInt() ?? 0;
+
+    // Lấy danh sách các custom index đang hoạt động
+    final indexRows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_%' ORDER BY name",
+    );
+    final activeIndexes =
+        indexRows.map((row) => row['name'] as String).toList();
+
+    final totalIncome = await getTotalIncome();
+    final totalExpense = await getTotalExpense();
+    final balance = await getBalance();
+
+    final isHealthy = orphanProofsCount == 0 &&
+        orphanTransactionsCount == 0 &&
+        duplicateProofCreditCount == 0;
+
+    return {
+      'schemaVersion': _dbVersion,
+      'tables': {
+        tableChallenges: challengesCount,
+        tableProofs: proofsCount,
+        tableFundTransactions: transactionsCount,
+        tableUsers: usersCount,
+      },
+      'financials': {
+        'totalIncome': totalIncome,
+        'totalExpense': totalExpense,
+        'balance': balance,
+      },
+      'integrity': {
+        'orphanProofsCount': orphanProofsCount,
+        'orphanTransactionsCount': orphanTransactionsCount,
+        'duplicateProofCreditCount': duplicateProofCreditCount,
+        'isHealthy': isHealthy,
+      },
+      'activeIndexes': activeIndexes,
+    };
   }
 
   Future<void> close() async {
