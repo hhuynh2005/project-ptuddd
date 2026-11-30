@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../data/models/proof_model.dart';
 import '../../data/repositories/fund_repository.dart';
 import 'widgets/proof_card.dart';
+import 'widgets/proof_image_view.dart';
 
 // Màn hình Kiểm duyệt minh chứng (Admin).
 // Giai đoạn 2: giao diện + tương tác bằng dữ liệu mẫu (đã merge PR #14).
@@ -221,11 +222,12 @@ class _AdminReviewScreenState extends State<AdminReviewScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                height: 150,
+              ProofImageView(
+                imagePath: proof.imagePath,
+                height: 220,
                 width: double.infinity,
-                color: Colors.grey.shade200,
-                child: const Icon(Icons.image, size: 48),
+                fit: BoxFit.cover,
+                borderRadius: 12,
               ),
               const SizedBox(height: 12),
               Text('Thành viên: ${proof.memberName}'),

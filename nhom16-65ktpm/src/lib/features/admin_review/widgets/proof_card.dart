@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../data/models/proof_model.dart';
+import 'proof_image_view.dart';
 
 // Thẻ minh chứng trong danh sách chờ duyệt với giao diện rõ nét,
 // hỗ trợ nút Duyệt nhanh / Từ chối trực tiếp ngay trên thẻ hoặc bấm vào để xem ảnh chi tiết.
@@ -95,6 +96,17 @@ class ProofCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (proof.imagePath.trim().isNotEmpty &&
+                  !proof.imagePath.trim().startsWith('mock://')) ...[
+                const SizedBox(height: 10),
+                ProofImageView(
+                  imagePath: proof.imagePath,
+                  height: 140,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  borderRadius: 12,
+                ),
+              ],
               if (proof.note.isNotEmpty ||
                   (proof.ocrExtractedText?.isNotEmpty ?? false)) ...[
                 const SizedBox(height: 10),

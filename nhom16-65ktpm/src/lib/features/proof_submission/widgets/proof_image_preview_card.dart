@@ -26,8 +26,48 @@ class ProofImagePreviewCard extends StatelessWidget {
   final VoidCallback? onPickGallery;
   final VoidCallback? onRemoveImage;
 
+  Widget _buildPreviewImage(StoredProofImage img) {
+    if (kIsWeb) {
+      if (img.savedPath.startsWith('blob:') ||
+          img.savedPath.startsWith('http') ||
+          img.savedPath.startsWith('data:image')) {
+        return Image.network(
+          img.savedPath,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _buildWebFallback(img),
+        );
+      }
+      return _buildWebFallback(img);
+    }
+
+    return Image.file(
+      File(img.savedPath),
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => _buildWebFallback(img),
+    );
+  }
+
+  Widget _buildWebFallback(StoredProofImage img) {
+    return Container(
+      color: Colors.grey.shade200,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.image, size: 40, color: Colors.grey),
+          const SizedBox(height: 6),
+          Text(
+            'Ảnh đã chọn: ${img.fileName}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12, color: Colors.black87),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showFullScreenPreview(BuildContext context, StoredProofImage img) {
-    if (kIsWeb) return;
     showDialog<void>(
       context: context,
       builder: (ctx) => Dialog.fullscreen(
@@ -38,10 +78,21 @@ class ProofImagePreviewCard extends StatelessWidget {
               child: InteractiveViewer(
                 minScale: 0.8,
                 maxScale: 4.0,
-                child: Image.file(
-                  File(img.savedPath),
-                  fit: BoxFit.contain,
-                ),
+                child: kIsWeb
+                    ? Image.network(
+                        img.savedPath,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => Center(
+                          child: Text(
+                            img.fileName,
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ),
+                      )
+                    : Image.file(
+                        File(img.savedPath),
+                        fit: BoxFit.contain,
+                      ),
               ),
             ),
             Positioned(
@@ -162,32 +213,21 @@ class ProofImagePreviewCard extends StatelessWidget {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: kIsWeb
-                            ? Container(
-                                height: 220,
-                                width: double.infinity,
-                                color: Colors.grey.shade200,
-                                alignment: Alignment.center,
-                                child: Text('Ảnh đã chọn: ${img.fileName}'),
-                              )
-                            : Image.file(
-                                File(img.savedPath),
-                                height: 220,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                              ),
-                      ),
-                      if (!kIsWeb)
-                        Positioned(
-                          top: 8,
-                          right: 8,
-                          child: IconButton.filledTonal(
-                            onPressed: () =>
-                                _showFullScreenPreview(context, img),
-                            icon: const Icon(Icons.zoom_out_map),
-                            tooltip: 'Phóng to xem chi tiết ảnh',
-                          ),
+                        child: SizedBox(
+                          height: 220,
+                          width: double.infinity,
+                          child: _buildPreviewImage(img),
                         ),
+                      ),
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: IconButton.filledTonal(
+                          onPressed: () => _showFullScreenPreview(context, img),
+                          icon: const Icon(Icons.zoom_out_map),
+                          tooltip: 'Phóng to xem chi tiết ảnh',
+                        ),
+                      ),
                       Positioned(
                         bottom: 0,
                         left: 0,
