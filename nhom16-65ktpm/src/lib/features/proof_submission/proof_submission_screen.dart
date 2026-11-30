@@ -14,8 +14,10 @@ import '../../data/repositories/fund_repository.dart';
 import '../../data/repositories/proof_repository.dart';
 import 'data/mock_ocr_samples.dart';
 import 'mlkit_ocr_service.dart';
+import 'services/ocr_image_clarity_analyzer.dart';
 import 'services/proof_image_storage_service.dart';
 import 'services/proof_validation_helper.dart';
+import 'widgets/ocr_clarity_feedback_banner.dart';
 import 'widgets/ocr_result_analysis_card.dart';
 import 'widgets/proof_image_preview_card.dart';
 import 'widgets/submitted_proof_history_list.dart';
@@ -74,6 +76,8 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
   final MlKitOcrService _ocrService = MlKitOcrService();
   final ProofImageStorageService _storageService =
       const ProofImageStorageService();
+  final OcrImageClarityAnalyzer _clarityAnalyzer =
+      const OcrImageClarityAnalyzer();
   final ProofValidationHelper _validationHelper =
       const ProofValidationHelper();
   final IChallengeRepository _challengeRepository =
@@ -641,7 +645,7 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 4. Thẻ phân tích chuyên sâu AI OCR & Tự động điền ghi chú
+        // 4. Cảnh báo ảnh chụp mờ / không có chữ & Thẻ phân tích chuyên sâu AI OCR
         if (_isProcessing)
           const Center(
             child: Padding(
@@ -649,7 +653,25 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
               child: CircularProgressIndicator(),
             ),
           )
-        else if (result != null)
+        else if (result != null) ...[
+          Builder(
+            builder: (_) {
+              final clarity = _clarityAnalyzer.analyze(
+                result.rawText,
+                imageSizeBytes: _storedImage?.fileSizeBytes,
+              );
+              if (!clarity.requiresAttention) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: OcrClarityFeedbackBanner(
+                  assessment: clarity,
+                  onRetakeCamera: () => _pickAndSaveImage(ImageSource.camera),
+                ),
+              );
+            },
+          ),
           OcrResultAnalysisCard(
             result: result,
             selectedChallengeId: _selectedChallenge.id,
@@ -658,6 +680,7 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
             onApplySuggestedChallenge: _applySuggestedChallenge,
             onAutoFillNote: _autoFillNoteFromOcr,
           ),
+        ],
         const SizedBox(height: 16),
 
         // 5. Ghi chú & Nút Lưu / Gửi minh chứng
