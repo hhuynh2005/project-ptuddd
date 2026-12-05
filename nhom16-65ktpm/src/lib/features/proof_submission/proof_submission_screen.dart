@@ -14,8 +14,12 @@ import '../../data/repositories/fund_repository.dart';
 import '../../data/repositories/proof_repository.dart';
 import 'data/mock_ocr_samples.dart';
 import 'mlkit_ocr_service.dart';
+import 'models/image_compression_config.dart';
+import 'services/ocr_image_clarity_analyzer.dart';
 import 'services/proof_image_storage_service.dart';
+import 'services/proof_storage_quota_manager.dart';
 import 'services/proof_validation_helper.dart';
+import 'widgets/ocr_clarity_feedback_banner.dart';
 import 'widgets/ocr_result_analysis_card.dart';
 import 'widgets/proof_image_preview_card.dart';
 import 'widgets/submitted_proof_history_list.dart';
@@ -74,6 +78,10 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
   final MlKitOcrService _ocrService = MlKitOcrService();
   final ProofImageStorageService _storageService =
       const ProofImageStorageService();
+  final ProofStorageQuotaManager _quotaManager =
+      const ProofStorageQuotaManager();
+  final OcrImageClarityAnalyzer _clarityAnalyzer =
+      const OcrImageClarityAnalyzer();
   final ProofValidationHelper _validationHelper =
       const ProofValidationHelper();
   final IChallengeRepository _challengeRepository =
@@ -94,6 +102,7 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
   ProofStorageStats? _storageStats;
 
   StoredProofImage? _storedImage;
+  ImageCompressionConfig _compressionConfig = ImageCompressionConfig.balanced;
   MockOcrSample _selectedSample = mockOcrSamples.first;
   OcrScanResult? _ocrResult;
   bool _isProcessing = false;
@@ -167,14 +176,30 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
     }
   }
 
+  Future<void> _cleanupOrphanedImages() async {
+    final referenced = _submittedProofs.map((p) => p.imagePath).toList();
+    final cleanupResult = await _storageService.cleanupOrphanedImages(
+      referencedProofPaths: referenced,
+      activeDraftPath: _storedImage?.savedPath,
+    );
+    final stats = await _storageService.getStorageStats();
+    if (!mounted) return;
+    setState(() => _storageStats = stats);
+
+    final msg = cleanupResult.deletedFilesCount > 0
+        ? 'Đã dọn ${cleanupResult.deletedFilesCount} ảnh nháp dư thừa (giải phóng ${cleanupResult.formattedFreedSize}).'
+        : 'Bộ nhớ ảnh đã tối ưu, không có tệp ảnh nháp dư thừa.';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
   Future<void> _pickAndSaveImage(ImageSource source) async {
     setState(() => _isProcessing = true);
     try {
       final pickedFile = await _imagePicker.pickImage(
         source: source,
-        maxWidth: 1280,
-        maxHeight: 1280,
-        imageQuality: 80,
+        maxWidth: _compressionConfig.maxWidth,
+        maxHeight: _compressionConfig.maxHeight,
+        imageQuality: _compressionConfig.imageQuality,
       );
       if (pickedFile == null) {
         if (mounted) setState(() => _isProcessing = false);
@@ -224,6 +249,7 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
   Future<void> _removeSelectedImage() async {
     final current = _storedImage;
     if (current != null) {
+      await _ocrService.invalidateImageCache(current.savedPath);
       await _storageService.deleteStoredImage(current.savedPath);
     }
     final stats = await _storageService.getStorageStats();
@@ -487,7 +513,7 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
       child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Header tóm tắt bộ nhớ lưu trữ ảnh minh chứng & nút đồng bộ trạng thái duyệt
+        // Header tóm tắt bộ nhớ lưu trữ ảnh minh chứng, hạn mức & nút dọn ảnh nháp
         Card(
           color: AppColors.primary.withValues(alpha: 0.08),
           elevation: 0,
@@ -501,15 +527,45 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    stats != null
-                        ? 'Bộ nhớ ảnh cục bộ: ${stats.imageCount} tệp (${stats.formattedTotalSize})'
-                        : 'Đang kiểm tra bộ nhớ lưu trữ ảnh...',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
-                    ),
+                  child: Builder(
+                    builder: (_) {
+                      if (stats == null) {
+                        return const Text(
+                          'Đang kiểm tra bộ nhớ lưu trữ ảnh...',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        );
+                      }
+                      final quota = _quotaManager.evaluateQuota(
+                        currentTotalBytes: stats.totalSizeBytes,
+                        fileCount: stats.imageCount,
+                      );
+                      final pct = (quota.usageRatio * 100)
+                          .clamp(0, 100)
+                          .toStringAsFixed(1);
+                      return Text(
+                        'Bộ nhớ ảnh: ${stats.imageCount} tệp (${stats.formattedTotalSize} • $pct% hạn mức 50MB)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                          color: quota.isOverLimit
+                              ? AppColors.danger
+                              : (quota.isNearLimit ? AppColors.warning : null),
+                        ),
+                      );
+                    },
                   ),
+                ),
+                IconButton(
+                  onPressed: _isProcessing ? null : _cleanupOrphanedImages,
+                  icon: const Icon(
+                    Icons.cleaning_services_outlined,
+                    size: 19,
+                    color: AppColors.primary,
+                  ),
+                  tooltip: 'Dọn ảnh nháp dư thừa chống tràn bộ nhớ',
                 ),
                 IconButton(
                   onPressed: _isProcessing ? null : _refreshSubmittedProofs,
@@ -588,7 +644,52 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 2. Chụp, Xem trước & Lưu trữ ảnh minh chứng vào bộ nhớ máy
+        // 2. Chế độ nén ảnh thích ứng & Chụp / Xem trước ảnh minh chứng
+        Card(
+          elevation: 1,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.tune_rounded, size: 18, color: AppColors.primary),
+                    SizedBox(width: 8),
+                    Text(
+                      'Chế độ nén & độ nét ảnh chụp',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: ImageCompressionConfig.presets.map((cfg) {
+                    final selected = cfg.preset == _compressionConfig.preset;
+                    return ChoiceChip(
+                      label: Text(cfg.label),
+                      selected: selected,
+                      onSelected: _isProcessing
+                          ? null
+                          : (_) => setState(() => _compressionConfig = cfg),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _compressionConfig.description,
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         ProofImagePreviewCard(
           storedImage: _storedImage,
           locationLabel: _locationController.text,
@@ -644,7 +745,7 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
         ),
         const SizedBox(height: 16),
 
-        // 4. Thẻ phân tích chuyên sâu AI OCR & Tự động điền ghi chú
+        // 4. Cảnh báo ảnh chụp mờ / không có chữ & Thẻ phân tích chuyên sâu AI OCR
         if (_isProcessing)
           const Center(
             child: Padding(
@@ -652,7 +753,25 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
               child: CircularProgressIndicator(),
             ),
           )
-        else if (result != null)
+        else if (result != null) ...[
+          Builder(
+            builder: (_) {
+              final clarity = _clarityAnalyzer.analyze(
+                result.rawText,
+                imageSizeBytes: _storedImage?.fileSizeBytes,
+              );
+              if (!clarity.requiresAttention) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: OcrClarityFeedbackBanner(
+                  assessment: clarity,
+                  onRetakeCamera: () => _pickAndSaveImage(ImageSource.camera),
+                ),
+              );
+            },
+          ),
           OcrResultAnalysisCard(
             result: result,
             selectedChallengeId: _selectedChallenge.id,
@@ -661,6 +780,7 @@ class _ProofSubmissionScreenState extends State<ProofSubmissionScreen> {
             onApplySuggestedChallenge: _applySuggestedChallenge,
             onAutoFillNote: _autoFillNoteFromOcr,
           ),
+        ],
         const SizedBox(height: 16),
 
         // 5. Ghi chú & Nút Lưu / Gửi minh chứng

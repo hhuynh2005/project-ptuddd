@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'proof_storage_quota_manager.dart';
+
 /// Thông tin tệp ảnh minh chứng sau khi đã được sao chép và lưu trữ vào bộ nhớ máy.
 class StoredProofImage {
   const StoredProofImage({
@@ -43,6 +45,20 @@ class ImageIntegrityResult {
   final String? warningMessage;
 }
 
+/// Kết quả dọn dẹp các tệp ảnh nháp mồ côi giải phóng bộ nhớ máy (Sprint 4 - Giai đoạn 4).
+class StorageCleanupResult {
+  const StorageCleanupResult({
+    required this.deletedFilesCount,
+    required this.freedBytes,
+  });
+
+  final int deletedFilesCount;
+  final int freedBytes;
+
+  String get formattedFreedSize =>
+      ProofImageStorageService.formatBytes(freedBytes);
+}
+
 /// Thống kê trạng thái thư mục lưu trữ ảnh minh chứng trên bộ nhớ thiết bị.
 class ProofStorageStats {
   const ProofStorageStats({
@@ -59,9 +75,13 @@ class ProofStorageStats {
       ProofImageStorageService.formatBytes(totalSizeBytes);
 }
 
-/// Dịch vụ quản lý lưu trữ tệp ảnh minh chứng cục bộ an toàn (Sprint 2 - Sprint 3).
+/// Dịch vụ quản lý lưu trữ tệp ảnh minh chứng cục bộ an toàn (Sprint 2 - Sprint 4).
 class ProofImageStorageService {
-  const ProofImageStorageService();
+  const ProofImageStorageService({
+    this.quotaManager = const ProofStorageQuotaManager(),
+  });
+
+  final ProofStorageQuotaManager quotaManager;
 
   static const String _proofFolderName = 'proof_images';
   static const int minRecommendedImageBytes = 2 * 1024; // 2 KB
@@ -78,17 +98,21 @@ class ProofImageStorageService {
   }
 
   /// Lấy thư mục lưu trữ ảnh minh chứng riêng của ứng dụng trên bộ nhớ thiết bị.
-  Future<Directory> getProofStorageDirectory() async {
+  Future<Directory> getProofStorageDirectory({String? overrideBasePath}) async {
     String baseDirPath;
-    try {
-      if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-        final dbPath = await getDatabasesPath();
-        baseDirPath = p.dirname(dbPath);
-      } else {
+    if (overrideBasePath != null && overrideBasePath.isNotEmpty) {
+      baseDirPath = overrideBasePath;
+    } else {
+      try {
+        if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+          final dbPath = await getDatabasesPath();
+          baseDirPath = p.dirname(dbPath);
+        } else {
+          baseDirPath = Directory.systemTemp.path;
+        }
+      } catch (_) {
         baseDirPath = Directory.systemTemp.path;
       }
-    } catch (_) {
-      baseDirPath = Directory.systemTemp.path;
     }
 
     final proofDir = Directory(p.join(baseDirPath, _proofFolderName));
@@ -102,6 +126,7 @@ class ProofImageStorageService {
   Future<StoredProofImage> saveImageToLocalStorage(
     String sourcePath, {
     String? challengeId,
+    String? overrideBasePath,
   }) async {
     final now = DateTime.now();
     final ext = p.extension(sourcePath).isNotEmpty
@@ -129,7 +154,9 @@ class ProofImageStorageService {
       );
     }
 
-    final storageDir = await getProofStorageDirectory();
+    final storageDir = await getProofStorageDirectory(
+      overrideBasePath: overrideBasePath,
+    );
     final destinationPath = p.join(storageDir.path, fileName);
     final savedFile = await sourceFile.copy(destinationPath);
     final sizeBytes = await savedFile.length();
@@ -187,7 +214,7 @@ class ProofImageStorageService {
   }
 
   /// Thống kê số lượng và tổng dung lượng các tệp ảnh minh chứng đang lưu trong bộ nhớ máy.
-  Future<ProofStorageStats> getStorageStats() async {
+  Future<ProofStorageStats> getStorageStats({String? overrideBasePath}) async {
     if (kIsWeb) {
       return const ProofStorageStats(
         directoryPath: 'web://local_storage/proof_images',
@@ -196,7 +223,9 @@ class ProofImageStorageService {
       );
     }
     try {
-      final dir = await getProofStorageDirectory();
+      final dir = await getProofStorageDirectory(
+        overrideBasePath: overrideBasePath,
+      );
       var count = 0;
       var totalBytes = 0;
       await for (final entity in dir.list(followLinks: false)) {
@@ -216,6 +245,54 @@ class ProofImageStorageService {
         imageCount: 0,
         totalSizeBytes: 0,
       );
+    }
+  }
+
+  /// Dọn dẹp các tệp ảnh nháp mồ côi (không thuộc danh sách minh chứng đã lưu) để chống tràn bộ nhớ (Sprint 4 - Giai đoạn 4).
+  Future<StorageCleanupResult> cleanupOrphanedImages({
+    required Iterable<String> referencedProofPaths,
+    String? activeDraftPath,
+    String? overrideBasePath,
+  }) async {
+    if (kIsWeb) {
+      return const StorageCleanupResult(deletedFilesCount: 0, freedBytes: 0);
+    }
+
+    try {
+      final dir = await getProofStorageDirectory(
+        overrideBasePath: overrideBasePath,
+      );
+      final diskFiles = <String>[];
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is File) {
+          diskFiles.add(entity.path);
+        }
+      }
+
+      final orphanPaths = quotaManager.findOrphanedImagePaths(
+        allDiskFilePaths: diskFiles,
+        referencedProofPaths: referencedProofPaths,
+        activeDraftPath: activeDraftPath,
+      );
+
+      var deletedCount = 0;
+      var freed = 0;
+      for (final orphanPath in orphanPaths) {
+        final file = File(orphanPath);
+        if (await file.exists()) {
+          final size = await file.length();
+          await file.delete();
+          deletedCount++;
+          freed += size;
+        }
+      }
+
+      return StorageCleanupResult(
+        deletedFilesCount: deletedCount,
+        freedBytes: freed,
+      );
+    } catch (_) {
+      return const StorageCleanupResult(deletedFilesCount: 0, freedBytes: 0);
     }
   }
 
