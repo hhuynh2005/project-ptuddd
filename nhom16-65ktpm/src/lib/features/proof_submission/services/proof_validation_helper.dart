@@ -1,7 +1,9 @@
 import '../mlkit_ocr_service.dart';
+import '../models/ocr_clarity_assessment.dart';
+import 'ocr_image_clarity_analyzer.dart';
 import 'proof_image_storage_service.dart';
 
-/// Kết quả kiểm tra sơ bộ minh chứng trước khi gửi lên hàng đợi Admin (Sprint 3 - Giai đoạn 5).
+/// Kết quả kiểm tra sơ bộ minh chứng trước khi gửi lên hàng đợi Admin (Sprint 3 - Sprint 4).
 class ProofSubmissionCheck {
   const ProofSubmissionCheck({
     this.blockingError,
@@ -21,9 +23,13 @@ class ProofSubmissionCheck {
   bool get hasWarnings => warnings.isNotEmpty;
 }
 
-/// Bộ kiểm tra hợp lệ biểu mẫu, chất lượng ảnh và cảnh báo sơ bộ từ AI OCR trước khi gửi duyệt.
+/// Bộ kiểm tra hợp lệ biểu mẫu, độ rõ nét ảnh và cảnh báo sơ bộ từ AI OCR trước khi gửi duyệt.
 class ProofValidationHelper {
-  const ProofValidationHelper();
+  const ProofValidationHelper({
+    this.clarityAnalyzer = const OcrImageClarityAnalyzer(),
+  });
+
+  final OcrImageClarityAnalyzer clarityAnalyzer;
 
   static const int minMeaningfulTextLength = 6;
   static const int lowConfidenceThreshold = 50;
@@ -36,6 +42,7 @@ class ProofValidationHelper {
     required StoredProofImage? storedImage,
     required ImageIntegrityResult imageIntegrity,
     required OcrScanResult? ocrResult,
+    OcrClarityAssessment? clarityAssessment,
   }) {
     final trimmedName = memberName.trim();
     if (trimmedName.isEmpty) {
@@ -62,14 +69,25 @@ class ProofValidationHelper {
       warnings.add(imageIntegrity.warningMessage!);
     }
 
-    if (ocrResult == null || !ocrResult.hasText) {
+    final assessment =
+        clarityAssessment ??
+        clarityAnalyzer.analyze(
+          ocrResult?.rawText ?? '',
+          imageSizeBytes: storedImage?.fileSizeBytes,
+        );
+
+    if (ocrResult == null ||
+        !ocrResult.hasText ||
+        assessment.level == OcrClarityLevel.noText) {
       warnings.add(
         'AI OCR không đọc được chữ trên ảnh. Ảnh có thể bị mờ, thiếu sáng hoặc chưa chụp rõ nội dung.',
       );
       return ProofSubmissionCheck(warnings: warnings);
     }
 
-    if (ocrResult.rawText.trim().length < minMeaningfulTextLength) {
+    if (assessment.level == OcrClarityLevel.severelyBlurry) {
+      warnings.add(assessment.summaryMessage);
+    } else if (ocrResult.rawText.trim().length < minMeaningfulTextLength) {
       warnings.add(
         'Nội dung chữ đọc được quá ít ("${ocrResult.rawText.trim()}"). Hãy đảm bảo ảnh chụp rõ đồng hồ hoặc bài làm.',
       );
