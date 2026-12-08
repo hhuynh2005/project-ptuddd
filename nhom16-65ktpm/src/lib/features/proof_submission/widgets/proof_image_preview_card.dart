@@ -20,6 +20,11 @@ class ProofImagePreviewCard extends StatelessWidget {
     required this.onRemoveImage,
   });
 
+  static const Key cameraButtonKey = Key('proof_preview_camera_button');
+  static const Key galleryButtonKey = Key('proof_preview_gallery_button');
+  static const Key removeImageButtonKey = Key('proof_preview_remove_button');
+  static const Key zoomPreviewButtonKey = Key('proof_preview_zoom_button');
+
   final StoredProofImage? storedImage;
   final String locationLabel;
   final VoidCallback? onRetakeCamera;
@@ -154,6 +159,7 @@ class ProofImagePreviewCard extends StatelessWidget {
                 ),
                 if (img != null)
                   TextButton.icon(
+                    key: removeImageButtonKey,
                     onPressed: onRemoveImage,
                     icon: const Icon(
                       Icons.delete_outline,
@@ -223,6 +229,7 @@ class ProofImagePreviewCard extends StatelessWidget {
                         top: 8,
                         right: 8,
                         child: IconButton.filledTonal(
+                          key: zoomPreviewButtonKey,
                           onPressed: () => _showFullScreenPreview(context, img),
                           icon: const Icon(Icons.zoom_out_map),
                           tooltip: 'Phóng to xem chi tiết ảnh',
@@ -337,6 +344,7 @@ class ProofImagePreviewCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: FilledButton.icon(
+                    key: cameraButtonKey,
                     onPressed: onRetakeCamera,
                     icon: const Icon(Icons.camera_alt),
                     label: Text(img == null ? 'Chụp Camera' : 'Chụp lại'),
@@ -345,6 +353,7 @@ class ProofImagePreviewCard extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton.icon(
+                    key: galleryButtonKey,
                     onPressed: onPickGallery,
                     icon: const Icon(Icons.photo_library),
                     label: const Text('Chọn từ máy'),
